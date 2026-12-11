@@ -1,4 +1,4 @@
-import"./chunk-UTY7AQCZ.js";var r=`<!DOCTYPE html>
+import"./chunk-UTY7AQCZ.js";var i=`<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
@@ -39,6 +39,9 @@ import"./chunk-UTY7AQCZ.js";var r=`<!DOCTYPE html>
   #previewModal .box { background: #fff; border-radius: 6px; padding: 8px; max-width: 96%; max-height: 96%; overflow: auto; }
   #previewModal .bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-weight: bold; }
   #pv { display: block; }
+  .openrow { justify-content: space-between; }
+  .openrow button { padding: 2px 8px; }
+  #roomVals hr { border: 0; border-top: 1px dashed var(--line); margin: 6px 0; }
 </style>
 </head>
 <body>
@@ -92,14 +95,19 @@ import"./chunk-UTY7AQCZ.js";var r=`<!DOCTYPE html>
       <button id="btnDraw" class="primary" disabled>在 SketchUp 畫出牆面</button>
       <div id="drawStatus" class="small"></div>
     </section>
+    <section id="openSec">
+      <h2>⑤ 門窗（可以不框）</h2>
+      <div class="small">牆量好之後，在照片上點門或窗的「左上角」和「右下角」，會照牆面的透視換算成離左牆角、離地、寬、高。門的下緣一律在地板。</div>
+      <div class="row"><button id="btnDoor" disabled>框門</button><button id="btnWin" disabled>框窗</button></div>
+      <div id="openList"></div>
+    </section>
     <section id="roomSec" style="display:none">
-      <h2>⑤ 帶入寶哥畫空間</h2>
-      <div class="small">量完一面牆，指定它是空間的「長」或「寬」；可以換照片再量另一面。只量一面也可以，另一邊在建立視窗裡填。</div>
-      <div class="row"><button id="btnAsL" disabled>這面設為 長 L</button><button id="btnAsW" disabled>這面設為 寬 W</button></div>
-      <div class="small">長 L＝牆A／牆C 的長，寬 W＝牆B／牆D 的長</div>
+      <h2>⑥ 帶入寶哥畫空間（量四面牆）</h2>
+      <div class="small">站在室內面對那面牆拍，量好（門窗也框好）就存成那一面；換下一張照片再量下一面。拍完一面往左轉 90° 就是下一面（A→B→C→D）。牆A／牆C＝長 L 的兩面、牆B／牆D＝寬 W 的兩面；照片的左邊＝站在室內看的左邊。只量其中幾面也可以，沒量的在建立視窗裡填。</div>
+      <div class="row"><button id="btnAsA" disabled>存成牆A</button><button id="btnAsB" disabled>存成牆B</button><button id="btnAsC" disabled>存成牆C</button><button id="btnAsD" disabled>存成牆D</button></div>
       <div id="roomVals" class="status"></div>
       <div class="row"><button id="btnRoom" class="primary" disabled>建立空間</button></div>
-      <div class="row"><button id="btnRoomClear">清除長寬記錄</button></div>
+      <div class="row"><button id="btnRoomClear">清除四面牆的記錄</button></div>
       <div id="roomStatus" class="small"></div>
     </section>
     <details>
@@ -124,7 +132,7 @@ import"./chunk-UTY7AQCZ.js";var r=`<!DOCTYPE html>
 <script src="app.js"><\/script>
 </body>
 </html>
-`;var i=`/* 寶哥照片量牆 - geometry (ES2017, no dependencies)
+`;var r=`/* 寶哥照片量牆 - geometry (ES2017, no dependencies)
  * Image coordinates: pixel centres at integer positions, x right, y down.
  * World (wall) coordinates: millimetres, x right, y down, origin = paper top-left.
  */
@@ -860,8 +868,14 @@ import"./chunk-UTY7AQCZ.js";var r=`<!DOCTYPE html>
       for (i = 0; i < 4; i++) seg(c, map, st.wallCorners[SIDES[i][0]], st.wallCorners[SIDES[i][1]], '#ff3b2f', 2, !(st.snapOk && st.snapOk[i]));
       st.wallCorners.forEach(function (q, k) { if (st.wallUser[k] && dist(q, st.wallUser[k]) > 1) cross(c, map, q, '#ffd400'); });
     }
+    // 1.23.0：框好的門窗（照牆面透視畫回照片）
+    (st.openShapes || []).forEach(function (o) {
+      var oc = o.kind === 'door' ? '#ff9f1a' : '#2f9bff';
+      for (var q = 0; q < 4; q++) seg(c, map, o.img[q], o.img[(q + 1) % 4], oc, 2, false);
+      label(c, map, o.img[0], o.label);
+    });
     if (st.pick && st.pick.pts.length) {
-      var col = st.pick.kind === 'wall' ? '#ff3b2f' : '#12d160', P = st.pick.pts;
+      var col = st.pick.kind === 'wall' ? '#ff3b2f' : (st.pick.kind === 'door' ? '#ff9f1a' : (st.pick.kind === 'window' ? '#2f9bff' : '#12d160')), P = st.pick.pts;
       for (i = 1; i < P.length; i++) seg(c, map, P[i - 1], P[i], col, 2, true);
       if (st.mouse) seg(c, map, P[P.length - 1], st.mouse, col, 1, true);
       if (P.length === 3 && st.mouse) seg(c, map, st.mouse, P[0], col, 1, true);
@@ -943,18 +957,25 @@ import"./chunk-UTY7AQCZ.js";var r=`<!DOCTYPE html>
   root.BPWView = V;
 })(typeof window !== 'undefined' ? window : this);
 `;var s=`/* 寶哥照片量牆 - application logic (ES2017) */
-/* 平板版：和外掛的 photo_wall/app.js 相同，只改了兩處（點選範圍、提示文字可由外部設定），計算完全沒動 */
+/* 平板版：和外掛的 photo_wall/app.js 相同，只改了兩處（點選範圍、提示文字可由外部設定），計算完全沒動
+   1.23.0：多「框門窗」（在照片上點門／窗的左上角、右下角，照牆面的透視換算成離左牆角、離地、寬、高）和
+   「帶入寶哥畫空間」改成量四面牆（牆A～D 各存一張；長 L＝牆A／C、寬 W＝牆B／D、高 H＝平均；對邊差太多會提醒）。
+   量牆本身的計算（geom.js、imgproc.js）完全沒動 */
 (function (root) {
   'use strict';
   var G = root.BPWGeom, IP = root.BPWImg, EX = root.BPWExif, V = root.BPWView;
   var MAX_SIDE = 4000, NAMES = ['左上', '右上', '右下', '左下'];
+  var OPEN_NAMES = { door: '門', window: '窗' }, OPEN_PTS = ['左上', '右下'], WALLS = ['A', 'B', 'C', 'D'];
+  function isOpen(kind) { return kind === 'door' || kind === 'window'; }
   var $ = function (id) { return document.getElementById(id); };
   var S = {
     img: null, work: null, exif: null, luma: null, name: '', srcSize: null, manualOrient: false,
     paper: null, paperAuto: false, wallUser: [], wallCorners: null, snapOk: null,
     pick: null, pickBackup: null, mouse: null, sel: null, drag: null, pan: null, result: null, chunks: null, meta: null,
     features: { room: false },
-    roomRec: { L: null, W: null, HL: null, HW: null, nameL: '', nameW: '' },   // measured sides for 寶哥畫空間 (mm)
+    walls4: {},          // 1.23.0：量好的四面牆 { A: { w, h, name, opens: [{ kind, x0, x1, z0, z1 }] } }（mm）
+    openings: [],        // 1.23.0：這張照片框的門窗 [{ kind: 'door'|'window', pts: [左上, 右下]（照片座標） }]
+    openShapes: [],      // 畫在照片上的門窗框（照片座標四角）
     settings: { refW: 210, refH: 297, lens: 'auto', customF: 13, snap: true, addDims: true }
   };
   function hasSU() { return typeof root.sketchup !== 'undefined' && root.sketchup !== null; }
@@ -1013,6 +1034,7 @@ import"./chunk-UTY7AQCZ.js";var r=`<!DOCTYPE html>
     S.work = c; S.img = { w: W, h: H, data: cx.getImageData(0, 0, W, H).data };
     S.exif = exif; S.name = name; S.srcSize = [t.w, t.h]; S.manualOrient = manual;
     S.paper = null; S.wallUser = []; S.wallCorners = null; S.snapOk = null; S.result = null; S.sel = null; S.pick = null;
+    S.openings = []; S.openShapes = [];
     $('empty').style.display = 'none';
     setStatus('drawStatus', ''); setStatus('roomStatus', '');
     V.setSource(c);
@@ -1052,6 +1074,11 @@ import"./chunk-UTY7AQCZ.js";var r=`<!DOCTYPE html>
   // ---------- picking ----------
   function startPick(kind) {
     if (!S.img) return;
+    if (isOpen(kind)) { // 框門窗：要先量好牆（才換算得出位置）；不動參考紙、牆角
+      if (!S.result) return;
+      S.pick = { kind: kind, pts: [] }; S.sel = null; updateHint(); render();
+      return;
+    }
     S.pickBackup = { paper: S.paper, wallUser: S.wallUser };
     S.pick = { kind: kind, pts: [] }; S.sel = null;
     if (kind === 'wall') { S.wallUser = []; S.wallCorners = null; }
@@ -1060,17 +1087,28 @@ import"./chunk-UTY7AQCZ.js";var r=`<!DOCTYPE html>
   }
   function cancelPick() {
     if (!S.pick) return;
+    if (isOpen(S.pick.kind)) { S.pick = null; $('loupe').style.display = 'none'; updateHint(); render(); return; }
     S.paper = S.pickBackup.paper; S.wallUser = S.pickBackup.wallUser; S.pick = null;
     $('loupe').style.display = 'none'; updateHint(); recompute();
   }
   function updateHint() {
     var h = $('hint');
     if (!S.pick) { h.style.display = 'none'; return; }
-    h.textContent = '請點' + (S.pick.kind === 'wall' ? '牆' : '參考紙') + '的「' + NAMES[S.pick.pts.length] + '角」' + (root.BPW_HINT_TAIL || '（可先用滾輪放大，Esc 取消）');   // 平板版改成觸控說明
+    if (isOpen(S.pick.kind)) h.textContent = '請點' + OPEN_NAMES[S.pick.kind] + '的「' + OPEN_PTS[S.pick.pts.length] + '角」' + (root.BPW_HINT_TAIL || '（可先用滾輪放大，Esc 取消）');
+    else h.textContent = '請點' + (S.pick.kind === 'wall' ? '牆' : '參考紙') + '的「' + NAMES[S.pick.pts.length] + '角」' + (root.BPW_HINT_TAIL || '（可先用滾輪放大，Esc 取消）');   // 平板版改成觸控說明
     h.style.display = 'block';
   }
   function addPickPoint(p) {
     S.pick.pts.push(p);
+    if (isOpen(S.pick.kind)) {
+      if (S.pick.pts.length === 2) {
+        S.openings.push({ kind: S.pick.kind, pts: S.pick.pts.slice() });
+        S.pick = null; $('loupe').style.display = 'none';
+        updateOpenings();
+      }
+      updateHint(); render();
+      return;
+    }
     if (S.pick.pts.length === 4) {
       var pts = IP.orderCorners(S.pick.pts), kind = S.pick.kind;
       S.pick = null; $('loupe').style.display = 'none';
@@ -1109,35 +1147,119 @@ import"./chunk-UTY7AQCZ.js";var r=`<!DOCTYPE html>
         }
       } catch (e) { S.result = null; }
     }
+    updateOpenings(false);
     render(); showResult(); updateWallStatus(); updateLensStatus();
   }
 
-  // ---------- 寶哥畫空間: measured sides -> room ----------
-  function cm(mm) { return Math.round(mm) / 10; }
-  function roomPayload() {
-    var R = S.roomRec, hs = [R.HL, R.HW].filter(function (v) { return v; });
-    var H = hs.length ? hs.reduce(function (a, b) { return a + b; }, 0) / hs.length : null;
-    return { L: R.L ? cm(R.L) : null, W: R.W ? cm(R.W) : null, H: H ? cm(H) : null };
+  // ---------- 1.23.0：門窗（照片座標 → 牆面座標） ----------
+  // 牆面座標：x＝從左牆角往右、z＝從地板往上（mm）；量出來的四個牆角（公尺制平面）對到 [0,H]、[W,H]、[W,0]、[0,0]
+  function wallMapper() {
+    if (!S.result) return null;
+    var r = S.result.r, Wm = r.width, Hm = r.height;
+    var Hq = G.homography4(r.wallMM, [[0, Hm], [Wm, Hm], [Wm, 0], [0, 0]]);
+    var M = G.mmul(Hq, r.H), Mi = G.minv(M);
+    return { W: Wm, H: Hm, toWall: function (p) { return G.applyH(M, p); }, toImg: function (q) { return G.applyH(Mi, q); } };
   }
+  // 兩個點（左上、右下）→ 矩形（門：下緣一律在地板）
+  function openingDims(o, m) {
+    var a = m.toWall(o.pts[0]), b = m.toWall(o.pts[1]);
+    var d = { kind: o.kind, x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), z0: Math.min(a[1], b[1]), z1: Math.max(a[1], b[1]) };
+    if (o.kind === 'door') d.z0 = 0;
+    return d;
+  }
+  function cm(mm) { return Math.round(mm) / 10; }
+  function f1(mm) { return cm(mm).toFixed(1).replace(/\\.0$/, ''); }
+  function openText(d, n, W, H) {
+    var t = OPEN_NAMES[d.kind] + n + '：離左 ' + f1(d.x0) + (d.kind === 'window' ? '、離地 ' + f1(d.z0) : '') + '、寬 ' + f1(d.x1 - d.x0) + '、高 ' + f1(d.z1 - d.z0) + ' cm';
+    if (d.x0 < -20 || d.x1 > W + 20 || d.z1 > H + 20 || d.z0 < -20) t += '（超出牆面，請重新框）';
+    return t;
+  }
+  function updateOpenings(doRender) {
+    var m = wallMapper(), list = $('openList');
+    var cnt = { door: 0, window: 0 };
+    S.openShapes = !m ? [] : S.openings.map(function (o) {
+      var d = openingDims(o, m);
+      cnt[o.kind]++;
+      return { kind: o.kind, label: OPEN_NAMES[o.kind] + cnt[o.kind],
+               img: [[d.x0, d.z1], [d.x1, d.z1], [d.x1, d.z0], [d.x0, d.z0]].map(m.toImg) };
+    });
+    if (list) {
+      list.innerHTML = '';
+      var c2 = { door: 0, window: 0 };
+      S.openings.forEach(function (o, k) {
+        c2[o.kind]++;
+        var row = document.createElement('div'); row.className = 'row openrow';
+        var sp = document.createElement('span'); sp.className = 'small';
+        sp.textContent = m ? openText(openingDims(o, m), c2[o.kind], m.W, m.H) : OPEN_NAMES[o.kind] + c2[o.kind] + '：先把牆量好才算得出位置';
+        var del = document.createElement('button'); del.textContent = '×'; del.title = '刪除這個' + OPEN_NAMES[o.kind];
+        del.onclick = function () { S.openings.splice(k, 1); updateOpenings(); };
+        row.appendChild(sp); row.appendChild(del); list.appendChild(row);
+      });
+      if (!S.openings.length) list.innerHTML = '<div class="small">還沒有框門窗（可以不框）</div>';
+    }
+    var b1 = $('btnDoor'), b2 = $('btnWin');
+    if (b1) b1.disabled = !S.result; if (b2) b2.disabled = !S.result;
+    updateRoomUI();
+    if (doRender !== false) render();
+  }
+
+  // ---------- 1.23.0：四面牆 → 寶哥畫空間 ----------
+  function avg(a) { return a.reduce(function (s, v) { return s + v; }, 0) / a.length; }
+  function roomPayload() {
+    var R = S.walls4, pick = function (ks) { return ks.filter(function (k) { return R[k]; }).map(function (k) { return R[k]; }); };
+    var lw = pick(['A', 'C']), ww = pick(['B', 'D']), all = pick(WALLS);
+    var opens = [];
+    WALLS.forEach(function (k, wi) {
+      if (!R[k]) return;
+      R[k].opens.forEach(function (d) {
+        opens.push({ wall: wi, type: d.kind, x: cm(d.x0), W: cm(d.x1 - d.x0), H: cm(d.z1 - d.z0), z: cm(d.z0) });
+      });
+    });
+    return { L: lw.length ? cm(avg(lw.map(function (r) { return r.w; }))) : null,
+             W: ww.length ? cm(avg(ww.map(function (r) { return r.w; }))) : null,
+             H: all.length ? cm(avg(all.map(function (r) { return r.h; }))) : null,
+             openings: opens };
+  }
+  var DIFF_WARN = 30; // 對邊（或高度）差超過 3 cm 就提醒
+  function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
   function updateRoomUI() {
     $('roomSec').style.display = S.features.room ? 'block' : 'none';
     if (!S.features.room) return;
-    var R = S.roomRec, p = roomPayload();
-    $('btnAsL').disabled = !S.result; $('btnAsW').disabled = !S.result;
-    $('btnRoom').disabled = !(R.L || R.W);
-    var line = function (label, v, name, empty) { return label + '：' + (v ? v.toFixed(1) + ' cm　← ' + name : empty); };
-    var hNote = R.HL && R.HW ? '（兩面牆平均）' : '';
-    $('roomVals').innerHTML = [line('長 L', p.L, R.nameL, '未設定'), line('寬 W', p.W, R.nameW, '未設定'),
-      '高 H：' + (p.H ? p.H.toFixed(1) + ' cm' + hNote : '未設定')].map(function (t) {
-      return t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-    }).join('<br>');
+    var R = S.walls4, p = roomPayload(), lines = [];
+    WALLS.forEach(function (k) {
+      $('btnAs' + k).disabled = !S.result;
+      var r = R[k];
+      if (!r) { lines.push('<div class="small">牆' + k + '：還沒量</div>'); return; }
+      var nd = r.opens.filter(function (d) { return d.kind === 'door'; }).length, nw = r.opens.length - nd;
+      lines.push('<div>牆' + k + '：寬 ' + f1(r.w) + ' × 高 ' + f1(r.h) + ' cm' + (nd ? '、門 ' + nd : '') + (nw ? '、窗 ' + nw : '') + ' <span class="small">← ' + esc(r.name) + '</span></div>');
+    });
+    var side = function (label, a, b) {
+      var ra = R[a], rb = R[b];
+      if (!ra && !rb) return '<div>' + label + '：未量</div>';
+      if (!(ra && rb)) return '<div>' + label + '＝' + f1((ra || rb).w) + ' cm（只量了牆' + (ra ? a : b) + '）</div>';
+      var d = Math.abs(ra.w - rb.w), t = '<div>' + label + '＝' + f1((ra.w + rb.w) / 2) + ' cm（牆' + a + ' ' + f1(ra.w) + '、牆' + b + ' ' + f1(rb.w) + ' 的平均）</div>';
+      if (d > DIFF_WARN) t += '<div class="warn">⚠ 牆' + a + ' 和牆' + b + ' 差 ' + f1(d) + ' cm：請確認牆角、參考紙有沒有點對（先用平均）</div>';
+      return t;
+    };
+    lines.push('<hr>');
+    lines.push(side('長 L', 'A', 'C'));
+    lines.push(side('寬 W', 'B', 'D'));
+    var hs = WALLS.filter(function (k) { return R[k]; }).map(function (k) { return R[k].h; });
+    if (hs.length) {
+      lines.push('<div>高 H＝' + p.H.toFixed(1).replace(/\\.0$/, '') + ' cm' + (hs.length > 1 ? '（' + hs.length + ' 面牆的平均）' : '') + '</div>');
+      var dh = Math.max.apply(null, hs) - Math.min.apply(null, hs);
+      if (dh > DIFF_WARN) lines.push('<div class="warn">⚠ 各面牆量到的高度差 ' + f1(dh) + ' cm：請確認上下牆角有沒有點對（先用平均）</div>');
+    } else lines.push('<div>高 H：未量</div>');
+    if (p.openings.length) lines.push('<div class="small">門窗 ' + p.openings.length + ' 個，建立空間時一起放上</div>');
+    $('roomVals').innerHTML = lines.join('');
+    $('btnRoom').disabled = !hs.length;
   }
-  function setSide(which) {
+  function setWall(k) {
     if (!S.result) return;
-    var r = S.result.r;
-    if (which === 'L') { S.roomRec.L = r.width; S.roomRec.HL = r.height; S.roomRec.nameL = S.name || '這張照片'; }
-    else { S.roomRec.W = r.width; S.roomRec.HW = r.height; S.roomRec.nameW = S.name || '這張照片'; }
-    setStatus('roomStatus', '已記錄，' + (S.roomRec.L && S.roomRec.W ? '可以按「建立空間」' : '可以再量另一面牆，或直接按「建立空間」'), 'ok');
+    var r = S.result.r, m = wallMapper();
+    S.walls4[k] = { w: r.width, h: r.height, name: S.name || '這張照片', opens: S.openings.map(function (o) { return openingDims(o, m); }) };
+    var left = WALLS.filter(function (x) { return !S.walls4[x]; });
+    setStatus('roomStatus', '已存成牆' + k + '。' + (left.length ? '換下一張照片量牆' + left.join('、') + '（拍完一面往左轉 90° 就是下一面），或直接按「建立空間」' : '四面都量好了，可以按「建立空間」'), 'ok');
     updateRoomUI();
   }
 
@@ -1301,15 +1423,16 @@ import"./chunk-UTY7AQCZ.js";var r=`<!DOCTYPE html>
       if (hasSU()) { root.sketchup.drawWall(JSON.stringify(payload)); setStatus('drawStatus', '已送到 SketchUp，請在畫面上點一下放置牆面（Esc 取消）', 'ok'); }
       else setStatus('drawStatus', '（目前不在 SketchUp 中）' + JSON.stringify(payload));
     };
-    $('btnAsL').onclick = function () { setSide('L'); };
-    $('btnAsW').onclick = function () { setSide('W'); };
+    WALLS.forEach(function (k) { $('btnAs' + k).onclick = function () { setWall(k); }; });
+    $('btnDoor').onclick = function () { startPick('door'); };
+    $('btnWin').onclick = function () { startPick('window'); };
     $('btnRoomClear').onclick = function () {
-      S.roomRec = { L: null, W: null, HL: null, HW: null, nameL: '', nameW: '' };
+      S.walls4 = {};
       setStatus('roomStatus', ''); updateRoomUI();
     };
     $('btnRoom').onclick = function () {
       var p = roomPayload();
-      if (!(p.L || p.W)) return;
+      if (!p.H) return;
       if (hasSU() && root.sketchup.createRoom) {
         root.sketchup.createRoom(JSON.stringify(p));
         setStatus('roomStatus', '已開啟寶哥畫空間的「建立空間」視窗，請到 SketchUp 確認數字後按確定', 'ok');
@@ -1333,7 +1456,7 @@ import"./chunk-UTY7AQCZ.js";var r=`<!DOCTYPE html>
       mergeSettings(msg.data); applySettingsToUI(); recompute();
     },
     notify: function (text, ok) { setStatus('drawStatus', text, ok === false ? 'bad' : 'ok'); },
-    loadBytes: loadBytes, state: S, recompute: recompute
+    loadBytes: loadBytes, state: S, recompute: recompute, wallMapper: wallMapper, roomPayload: roomPayload
   };
 
   function init() {
@@ -1462,6 +1585,8 @@ import"./chunk-UTY7AQCZ.js";var r=`<!DOCTYPE html>
         '拖曳圓點可微調位置（一樣有放大鏡）',
         '點牆角順序：左上 → 右上 → 右下 → 左下。被擋住的角，點在估計的位置即可',
         '紅色實線＝已吸附到牆邊，虛線＝使用你點的位置',
+        '框門窗：牆量好後按「框門」或「框窗」，點它的左上角、再點右下角（門的下緣算在地板）',
+        '量四面牆：量好一面就按「存成牆A～D」，換照片量下一面；拍完一面往左轉 90° 就是下一面',
         '只有和參考紙在同一平面的東西才量得準',
         '用原始照片最準（LINE 傳過的照片會變模糊、也沒有鏡頭資料）'].map(function (t) { return '<li>' + t + '</li>'; }).join('');
     }
@@ -1487,7 +1612,7 @@ input[type=checkbox] { width: 22px; height: 22px; }
 }
 `;var u=t=>`<script>
 ${t.replace(/<\/script/gi,"<\\/script")}
-<\/script>`;function C(){let t={"geom.js":i,"imgproc.js":n,"exif.js":a,"view.js":o,"app.js":s},e=r.replace("</head>",`<style>
+<\/script>`;function C(){let t={"geom.js":r,"imgproc.js":n,"exif.js":a,"view.js":o,"app.js":s},e=i.replace("</head>",`<style>
 ${p}
 </style>
 </head>`);e=e.replace('<script src="geom.js"><\/script>',`${u(l)}
